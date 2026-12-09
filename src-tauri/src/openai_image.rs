@@ -934,6 +934,7 @@ mod tests {
                 quality: Some("high".to_string()),
                 unlimited: None,
                 output_format: None,
+                background: None,
             },
             base_url: None,
         }

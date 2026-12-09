@@ -63,6 +63,7 @@ export function OutputColumn({
     () => lightboxImagesForBatch(previewBatch, imageDataUrls, failedImagePaths),
     [failedImagePaths, imageDataUrls, previewBatch],
   );
+  const exportDirectory = previewBatch?.images[0]?.metadata?.exportDirectory;
 
   function shiftDate(days: number) {
     const date = new Date(historyDate + "T12:00:00");
@@ -150,9 +151,17 @@ export function OutputColumn({
           </div>
         )}
         {previewBatch ? (
-          <div className="batch-info-bar">
-            <strong>{batchTitle(previewBatch)}</strong>
-            <StatusText status={previewBatch.status} />
+          <div className="batch-info">
+            {typeof exportDirectory === "string" ? (
+              <label className="field">
+                <span>Export folder</span>
+                <input value={exportDirectory} onFocus={(event) => event.currentTarget.select()} readOnly />
+              </label>
+            ) : null}
+            <div className="batch-info-bar">
+              <strong>{batchTitle(previewBatch)}</strong>
+              <StatusText status={previewBatch.status} />
+            </div>
           </div>
         ) : null}
       </div>

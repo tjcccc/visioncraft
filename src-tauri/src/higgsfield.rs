@@ -1,4 +1,5 @@
 use crate::{
+    gemini_models::{HIGGSFIELD_NANO_BANANA_3, NANO_BANANA_THINKING_LEVELS},
     local_config,
     models::{
         is_higgsfield_gpt_image_2_6, GenerationRequest, ImageOutputFormat, GPT_IMAGE_QUALITIES,
@@ -75,7 +76,7 @@ impl Drop for TempReferenceFiles {
 const HIGGSFIELD_NANO_ASPECT_RATIOS: &[&str] = &[
     "auto", "1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "9:16", "16:9", "21:9",
 ];
-const NANO_BANANA_2_1_ASPECT_RATIOS: &[&str] = &[
+const EXTENDED_NANO_BANANA_ASPECT_RATIOS: &[&str] = &[
     "auto", "1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "9:16", "16:9", "21:9",
     "4:1", "1:4", "8:1", "1:8",
 ];
@@ -350,9 +351,15 @@ fn build_generate_args(
         }
     }
 
-    if request.model == HIGGSFIELD_NANO_BANANA_2_1 {
+    if matches!(request.model.as_str(), HIGGSFIELD_NANO_BANANA_2_1 | HIGGSFIELD_NANO_BANANA_3) {
         if let Some(level) = clean_option(request.options.thinking_level.as_deref()) {
             args.extend(["--thinking_level".to_string(), level.to_string()]);
+        }
+    }
+    if request.model == HIGGSFIELD_NANO_BANANA_3 {
+        args.extend(["--output_format".to_string(), "png".to_string()]);
+        if let Some(background) = request.options.background {
+            args.extend(["--background".to_string(), background.as_str().to_string()]);
         }
     }
 
@@ -375,16 +382,22 @@ fn build_generate_args(
 }
 
 pub(crate) fn validate_request_options(request: &GenerationRequest) -> Result<(), String> {
-    if request.model == HIGGSFIELD_NANO_BANANA_2_1 {
+    if matches!(request.model.as_str(), HIGGSFIELD_NANO_BANANA_2_1 | HIGGSFIELD_NANO_BANANA_3) {
+        let model = higgsfield_model_label(&request.model);
+        let sizes = if request.model == HIGGSFIELD_NANO_BANANA_3 {
+            &["1k", "2k", "4k", "8k"][..]
+        } else {
+            &["1k", "2k", "4k"][..]
+        };
         if clean_option(request.options.image_size.as_deref())
-            .is_some_and(|size| !["1k", "2k", "4k"].contains(&size))
+            .is_some_and(|size| !sizes.contains(&size))
         {
-            return Err("Higgsfield Nano Banana 2.1 resolution must be 1k, 2k, or 4k.".to_string());
+            return Err(format!("Higgsfield {model} resolution must be one of: {}.", sizes.join(", ")));
         }
         if clean_option(request.options.thinking_level.as_deref())
-            .is_some_and(|level| !["minimal", "medium", "high"].contains(&level))
+            .is_some_and(|level| !NANO_BANANA_THINKING_LEVELS.contains(&level))
         {
-            return Err("Higgsfield Nano Banana 2.1 thinking level must be minimal, medium, or high.".to_string());
+            return Err(format!("Higgsfield {model} thinking level must be minimal, medium, or high."));
         }
     }
     if is_higgsfield_gpt_image_2_6(&request.model)
@@ -417,7 +430,7 @@ pub(crate) fn validate_request_options(request: &GenerationRequest) -> Result<()
 
 fn supported_cli_aspect_ratios(model: &str) -> Option<&'static [&'static str]> {
     match model {
-        HIGGSFIELD_NANO_BANANA_2_1 => Some(NANO_BANANA_2_1_ASPECT_RATIOS),
+        HIGGSFIELD_NANO_BANANA_2_1 | HIGGSFIELD_NANO_BANANA_3 => Some(EXTENDED_NANO_BANANA_ASPECT_RATIOS),
         "nano_banana_2" | "nano_banana_flash" | "nano_banana" => {
             Some(HIGGSFIELD_NANO_ASPECT_RATIOS)
         }
@@ -435,6 +448,7 @@ fn supported_cli_aspect_ratios(model: &str) -> Option<&'static [&'static str]> {
 
 fn higgsfield_model_label(model: &str) -> &'static str {
     match model {
+        HIGGSFIELD_NANO_BANANA_3 => "Nano Banana 3",
         HIGGSFIELD_NANO_BANANA_2_1 => "Nano Banana 2.1",
         "nano_banana_2" => "Nano Banana Pro",
         "nano_banana_flash" => "Nano Banana 2",
@@ -457,7 +471,7 @@ fn gpt_image_2_5_variant(model: &str) -> Option<&'static str> {
 }
 
 fn model_accepts_resolution(model: &str) -> bool {
-    matches!(model, HIGGSFIELD_NANO_BANANA_2_1 | "nano_banana_2" | "nano_banana_flash")
+    matches!(model, HIGGSFIELD_NANO_BANANA_3 | HIGGSFIELD_NANO_BANANA_2_1 | "nano_banana_2" | "nano_banana_flash")
         || is_higgsfield_gpt_image_2_6(model)
         || gpt_image_2_5_variant(model).is_some()
 }
@@ -1056,7 +1070,10 @@ mod tests {
         is_retryable_cli_create_error, job_id_from_metadata, no_result_url_error,
         resolve_cli_executable_in_dirs, validate_cli_path, validate_request_options,
     };
-    use crate::models::{GenerationOptions, GenerationRequest};
+    use crate::{
+        gemini_models::HIGGSFIELD_NANO_BANANA_3,
+        models::{GenerationOptions, GenerationRequest},
+    };
     use serde_json::json;
 
     #[test]
@@ -1101,6 +1118,27 @@ mod tests {
 
         assert!(contains_pair(&args, "--mode", "pro"));
         assert!(!args.contains(&"--resolution".to_string()));
+    }
+
+    #[test]
+    fn nano_banana_3_passes_8k_and_transparency_to_higgsfield() {
+        let mut request = request("nano-banana", HIGGSFIELD_NANO_BANANA_3, 1);
+        request.options.image_size = Some("8k".to_string());
+        request.options.thinking_level = Some("medium".to_string());
+        request.options.background = Some(crate::models::ImageBackground::Transparent);
+        assert!(validate_request_options(&request).is_ok());
+        let args = build_generate_args(&request, &[], 300, false);
+        assert_eq!(args[2], HIGGSFIELD_NANO_BANANA_3);
+        for pair in [
+            ["--resolution", "8k"],
+            ["--thinking_level", "medium"],
+            ["--background", "transparent"],
+            ["--output_format", "png"],
+        ] {
+            assert!(args.windows(2).any(|values| values == pair));
+        }
+        request.options.image_size = Some("512".to_string());
+        assert!(validate_request_options(&request).is_err());
     }
 
     #[test]
@@ -1300,6 +1338,7 @@ mod tests {
                 quality: Some("high".to_string()),
                 unlimited: None,
                 output_format: None,
+                background: None,
             },
             base_url: None,
         }

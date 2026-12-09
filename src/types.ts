@@ -72,7 +72,8 @@ export type AppState = {
   batches: GenerationBatch[];
 };
 
-export type ImageOutputFormat = "png" | "gif";
+export type ImageOutputFormat = "png" | "gif" | "layers" | "svg";
+export type ImageBackground = "auto" | "transparent" | "opaque";
 
 export type GenerationOptions = {
   aspectRatio?: string | null;
@@ -83,6 +84,7 @@ export type GenerationOptions = {
   quality?: string | null;
   unlimited?: boolean | null;
   outputFormat?: ImageOutputFormat;
+  background?: ImageBackground;
 };
 
 export type ImageTextMetadata = Record<string, string>;

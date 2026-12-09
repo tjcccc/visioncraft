@@ -1,5 +1,6 @@
 import {
   GEMINI_IMAGE_MODEL_IDS,
+  NANO_BANANA_3,
   getGeminiImageModelConfig,
   normalizeGeminiImageOptions,
 } from "./geminiImageModels";
@@ -78,6 +79,10 @@ const HIGGSFIELD_NANO_BANANA_ASPECT_RATIOS = [
 ];
 const HIGGSFIELD_GROK_ASPECT_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16"];
 const HIGGSFIELD_RESOLUTIONS = ["1k", "2k", "4k"];
+const HIGGSFIELD_EXTENDED_NANO_BANANA_RATIOS = [
+  ...HIGGSFIELD_PRO_ASPECT_RATIOS, "4:1", "1:4", "8:1", "1:8",
+];
+const HIGGSFIELD_NANO_BANANA_3 = "nano_banana_3";
 
 const GEMINI_NANO_BANANA_MODELS: ProviderModelConfig[] = GEMINI_IMAGE_MODEL_IDS.map((id) => ({
   id,
@@ -87,10 +92,20 @@ const GEMINI_NANO_BANANA_MODELS: ProviderModelConfig[] = GEMINI_IMAGE_MODEL_IDS.
 
 const HIGGSFIELD_NANO_BANANA_MODELS: ProviderModelConfig[] = [
   {
+    id: HIGGSFIELD_NANO_BANANA_3,
+    label: "Nano Banana 3",
+    productName: "Nano Banana 3",
+    aspectRatios: HIGGSFIELD_EXTENDED_NANO_BANANA_RATIOS,
+    imageSizes: [...HIGGSFIELD_RESOLUTIONS, "8k"],
+    thinkingLevels: ["minimal", "medium", "high"],
+    maxReferenceImages: 14,
+    defaults: { aspectRatio: "auto", imageSize: "1k", thinkingLevel: "medium" },
+  },
+  {
     id: "nano_banana_2_1",
     label: "Nano Banana 2.1",
     productName: "Nano Banana 2.1",
-    aspectRatios: [...HIGGSFIELD_PRO_ASPECT_RATIOS, "4:1", "1:4", "8:1", "1:8"],
+    aspectRatios: HIGGSFIELD_EXTENDED_NANO_BANANA_RATIOS,
     imageSizes: HIGGSFIELD_RESOLUTIONS,
     thinkingLevels: ["minimal", "medium", "high"],
     maxReferenceImages: 14,
@@ -393,6 +408,15 @@ export function supportsGifOutput(provider: string, model: string, platform: Ima
     (platform === "openai" && (model === "gpt-image-2.6-flare" || model === "gpt-image-2.6-sunburst")) ||
     (platform === "higgsfield" && (model === "gpt_image_2_6_flare" || model === "gpt_image_2_6"))
   );
+}
+
+export function supportsImageBackground(model: string, platform: ImageProviderApiPlatform) {
+  return (platform === "gemini" && model === NANO_BANANA_3) ||
+    (platform === "higgsfield" && model === HIGGSFIELD_NANO_BANANA_3);
+}
+
+export function supportsLayeredOutput(model: string, platform: ImageProviderApiPlatform) {
+  return platform === "gemini" && model === NANO_BANANA_3;
 }
 
 export function getProviderControlConfig(

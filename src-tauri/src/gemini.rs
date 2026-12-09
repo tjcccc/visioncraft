@@ -2,7 +2,8 @@ use crate::{
     gemini_models::{
         GEMINI_2_5_FLASH_ASPECT_RATIOS, GEMINI_3_FLASH_ASPECT_RATIOS, GEMINI_3_FLASH_IMAGE_SIZES,
         GEMINI_3_FLASH_THINKING_LEVELS, GEMINI_3_PRO_ASPECT_RATIOS, GEMINI_3_PRO_IMAGE_SIZES,
-        NANO_BANANA_2_1_IMAGE_SIZES, NANO_BANANA_2_1_THINKING_LEVELS,
+        NANO_BANANA_2_1_IMAGE_SIZES, NANO_BANANA_3, NANO_BANANA_3_IMAGE_SIZES,
+        NANO_BANANA_THINKING_LEVELS,
     },
     models::GenerationRequest,
 };
@@ -140,6 +141,13 @@ fn build_request_body(request: &GenerationRequest) -> Value {
         image_config.insert("imageSize".to_string(), json!(image_size));
     }
 
+    if request.model == NANO_BANANA_3 {
+        generation_config["responseFormat"] = json!({ "image": { "mimeType": "IMAGE_PNG" } });
+        if let Some(background) = request.options.background {
+            image_config.insert("background".to_string(), json!(background.as_str().to_ascii_uppercase()));
+        }
+    }
+
     if !image_config.is_empty() {
         generation_config["imageConfig"] = Value::Object(image_config);
     }
@@ -178,7 +186,7 @@ pub(crate) fn supported_aspect_ratio(request: &GenerationRequest) -> Option<&str
 
     let supported = match request.model.as_str() {
         "gemini-3-pro-image-preview" => GEMINI_3_PRO_ASPECT_RATIOS.as_slice(),
-        "gemini-nano-banana-2.1" | "gemini-3.1-flash-image-preview" => {
+        NANO_BANANA_3 | "gemini-nano-banana-2.1" | "gemini-3.1-flash-image-preview" => {
             GEMINI_3_FLASH_ASPECT_RATIOS.as_slice()
         }
         "gemini-2.5-flash-image" => GEMINI_2_5_FLASH_ASPECT_RATIOS.as_slice(),
@@ -194,6 +202,7 @@ pub(crate) fn supported_image_size(request: &GenerationRequest) -> Option<&str> 
         "gemini-3-pro-image-preview" => GEMINI_3_PRO_IMAGE_SIZES.as_slice(),
         "gemini-3.1-flash-image-preview" => GEMINI_3_FLASH_IMAGE_SIZES.as_slice(),
         "gemini-nano-banana-2.1" => NANO_BANANA_2_1_IMAGE_SIZES.as_slice(),
+        NANO_BANANA_3 => NANO_BANANA_3_IMAGE_SIZES.as_slice(),
         _ => return None,
     };
 
@@ -203,7 +212,7 @@ pub(crate) fn supported_image_size(request: &GenerationRequest) -> Option<&str> 
 pub(crate) fn supported_thinking_level(request: &GenerationRequest) -> Option<&str> {
     let supported = match request.model.as_str() {
         "gemini-3.1-flash-image-preview" => GEMINI_3_FLASH_THINKING_LEVELS.as_slice(),
-        "gemini-nano-banana-2.1" => NANO_BANANA_2_1_THINKING_LEVELS.as_slice(),
+        NANO_BANANA_3 | "gemini-nano-banana-2.1" => NANO_BANANA_THINKING_LEVELS.as_slice(),
         _ => return None,
     };
 
@@ -211,6 +220,22 @@ pub(crate) fn supported_thinking_level(request: &GenerationRequest) -> Option<&s
     supported
         .contains(&thinking_level)
         .then_some(thinking_level)
+}
+
+pub(crate) fn validate_nano_banana_3_options(request: &GenerationRequest) -> Result<(), String> {
+    let options = &request.options;
+    if options.aspect_ratio.as_deref().is_some_and(|ratio| {
+        !ratio.eq_ignore_ascii_case("auto") && supported_aspect_ratio(request).is_none()
+    }) {
+        return Err("Unsupported aspect ratio for Nano Banana 3.".to_string());
+    }
+    if options.image_size.is_some() && supported_image_size(request).is_none() {
+        return Err("Nano Banana 3 image size must be 1K, 2K, 4K, or 8K.".to_string());
+    }
+    if options.thinking_level.is_some() && supported_thinking_level(request).is_none() {
+        return Err("Nano Banana 3 thinking level must be minimal, medium, or high.".to_string());
+    }
+    Ok(())
 }
 
 fn parse_response(json: Value) -> Result<GeminiResponse, GeminiError> {
@@ -223,6 +248,9 @@ fn parse_response(json: Value) -> Result<GeminiResponse, GeminiError> {
                 .and_then(|value| value.as_array())
             {
                 for part in parts {
+                    if part.get("thought").and_then(Value::as_bool) == Some(true) {
+                        continue;
+                    }
                     let inline = part.get("inlineData").or_else(|| part.get("inline_data"));
                     let Some(inline) = inline else {
                         continue;
@@ -530,7 +558,7 @@ mod tests {
             output_template: "{id}.{extension}".to_string(),
             options: GenerationOptions {
                 aspect_ratio: Some(match model {
-                    "gemini-3.1-flash-image-preview" | "gemini-nano-banana-2.1" => {
+                    NANO_BANANA_3 | "gemini-3.1-flash-image-preview" | "gemini-nano-banana-2.1" => {
                         "1:8".to_string()
                     }
                     _ => "21:9".to_string(),
@@ -542,6 +570,7 @@ mod tests {
                 quality: None,
                 unlimited: None,
                 output_format: None,
+                background: None,
             },
             base_url: None,
         }

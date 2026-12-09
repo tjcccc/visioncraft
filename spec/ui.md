@@ -83,9 +83,16 @@ The current design uses:
   Format control with PNG selected by default and Animated GIF available.
   Higgsfield GIFs use the provider's default frame size and hide the still-image
   sizing controls.
-- Higgsfield lists Nano Banana 2.1, Nano Banana 2, Nano Banana Pro, and Nano
-  Banana in that order. Nano Banana 2.1 exposes the Thinking selector, 1K–4K
-  resolution, and up to 14 image references.
+- Gemini and Higgsfield list Nano Banana 3 first in their model pickers.
+  Nano Banana 3 exposes 1K–8K resolution, up to 14 image references, three
+  thinking levels, and a Background selector with Auto, Transparent, and Opaque.
+  Nano Banana 2.1 exposes the Thinking selector, 1K–4K resolution, and up to
+  14 image references.
+- Nano Banana 3 on Gemini adds **PNG Layers** and **Layered SVG** to
+  **Output Format**. PNG Layers accepts one source image and shows the
+  background and foreground layers in stacking order. Layered SVG offers
+  1K and 2K and displays the PNG preview. Output Images shows a selectable
+  export folder path for both modes.
 - Settings > Platforms lists shared connections (OpenRouter, Higgsfield CLI).
   Providers that use a shared platform show a short note pointing to it instead
   of repeating key, base URL, proxy, and timeout fields.

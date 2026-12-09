@@ -6,11 +6,35 @@ import {
   normalizeProviderOptions,
   settingsPlatformForProvider,
   supportsGifOutput,
+  supportsImageBackground,
+  supportsLayeredOutput,
 } from "./imageProviders";
 
 const options = { aspectRatio: "auto", imageSize: "auto", quality: "max", thinkingLevel: "" };
 
 describe("image model platform catalogs", () => {
+  it("lists Nano Banana 3 first on both platforms with 8K and background controls", () => {
+    for (const [platform, model, size] of [
+      ["gemini", "gemini-nano-banana-3", "8K"],
+      ["higgsfield", "nano_banana_3", "8k"],
+    ] as const) {
+      expect(getProviderModels("nano-banana", platform)[0].id).toBe(model);
+      expect(supportsImageBackground(model, platform)).toBe(true);
+      expect(normalizeProviderOptions("nano-banana", model, {
+        ...options, aspectRatio: "1:8", imageSize: size,
+      }, platform)).toMatchObject({
+        aspectRatio: "1:8", imageSize: size, thinkingLevel: "medium", maxReferenceImages: 14,
+      });
+    }
+    expect(supportsImageBackground("gemini-nano-banana-2.1", "gemini")).toBe(false);
+  });
+
+  it("offers layered exports for Nano Banana 3 on Gemini", () => {
+    expect(supportsLayeredOutput("gemini-nano-banana-3", "gemini")).toBe(true);
+    expect(supportsLayeredOutput("nano_banana_3", "higgsfield")).toBe(false);
+    expect(supportsLayeredOutput("gemini-nano-banana-2.1", "gemini")).toBe(false);
+  });
+
   it("offers GIF output for GPT Image 2.6 on OpenAI and Higgsfield", () => {
     expect(supportsGifOutput("gpt-image", "gpt-image-2.6-flare", "openai")).toBe(true);
     expect(supportsGifOutput("gpt-image", "gpt-image-2.6-sunburst", "openai")).toBe(true);
@@ -56,6 +80,7 @@ describe("image model platform catalogs", () => {
 
   it("offers Nano Banana 2.1 on Gemini with medium thinking and no 512 size", () => {
     expect(getProviderModels("nano-banana", "gemini").map((model) => model.id)).toEqual([
+      "gemini-nano-banana-3",
       "gemini-nano-banana-2.1", "gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview", "gemini-2.5-flash-image",
     ]);
     expect(normalizeProviderOptions("nano-banana", "gemini-nano-banana-2.1", {
@@ -71,7 +96,7 @@ describe("image model platform catalogs", () => {
   it("orders the Higgsfield Nano Banana picker and preserves selected thinking", () => {
     const model = "nano_banana_2_1";
     expect(getProviderModels("nano-banana", "higgsfield").map((item) => item.productName)).toEqual([
-      "Nano Banana 2.1", "Nano Banana 2", "Nano Banana Pro", "Nano Banana",
+      "Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2", "Nano Banana Pro", "Nano Banana",
     ]);
     expect(normalizeProviderOptions("nano-banana", model, options, "higgsfield"))
       .toMatchObject({ model, aspectRatio: "auto", imageSize: "1k", thinkingLevel: "medium", maxReferenceImages: 14 });

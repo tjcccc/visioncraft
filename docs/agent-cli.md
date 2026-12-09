@@ -140,8 +140,8 @@ supported ID from the table. CLI flags do not change config or desktop state.
 
 | Provider | Configured platform | Accepted model IDs | Reference limit |
 | --- | --- | --- | --- |
-| `nano-banana` | Gemini | `gemini-nano-banana-2.1`, `gemini-3-pro-image-preview`, `gemini-3.1-flash-image-preview`, `gemini-2.5-flash-image` | 14 for 2.1/Pro/3.1 Flash; 3 for 2.5 Flash |
-| `nano-banana` | Higgsfield | `nano_banana_2_1`, `nano_banana_2`, `nano_banana_flash`, `nano_banana` | 14 for 2.1; 8 for the others |
+| `nano-banana` | Gemini | `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3-pro-image-preview`, `gemini-3.1-flash-image-preview`, `gemini-2.5-flash-image` | 14 for 3/2.1/Pro/3.1 Flash, 3 for 2.5 Flash |
+| `nano-banana` | Higgsfield | `nano_banana_3`, `nano_banana_2_1`, `nano_banana_2`, `nano_banana_flash`, `nano_banana` | 14 for 3 and 2.1, 8 for the others |
 | `gpt-image` | OpenAI | `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` | 16 |
 | `gpt-image` | OpenRouter | `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.5-flare`, `openai/gpt-image-2.5-sunburst` | 16 |
 | `gpt-image` | Higgsfield | `gpt_image_2_6_flare`, `gpt_image_2_6` (Sunburst), `gpt_image_2_5_flare`, `gpt_image_2_5_sunburst` | 16 |
@@ -163,20 +163,27 @@ processes, make network requests, or create outputs.
 Optional image flags are checked against the selected model:
 
 - `--aspect-ratio`: supported model ratios; native GPT uses `--size` instead.
-- `--size`: Gemini Pro and 2.1 `1K/2K/4K`; 3.1 Flash also `512`; absent for 2.5 Flash.
+- `--size`: Nano Banana 3 takes `1K/2K/4K/8K` on Gemini and `1k/2k/4k/8k`
+  on Higgsfield. Its 8K requests use a timeout of at least 300 seconds.
+  Gemini Pro and 2.1 take `1K/2K/4K`, and 3.1 Flash also accepts `512`.
+  Omit size for 2.5 Flash.
   Native GPT accepts `auto` or validated `WIDTHxHEIGHT`, such as `1536x1024`.
   OpenRouter's `openai/...` IDs use aspect ratio and reject size. xAI accepts
   `1k/2k`; Higgsfield accepts `1k/2k/4k` except `nano_banana` and `grok_image`.
 - `--quality`: GPT `auto/low/medium/high/xhigh/max`.
   Higgsfield GPT Image 2.5 excludes `auto`. xAI accepts `auto/low/medium`;
   Higgsfield Grok accepts `std/pro`. Nano Banana has no quality flag.
-- `--thinking-level`: `minimal/high` for Gemini 3.1 Flash;
-  `minimal/medium/high` for Nano Banana 2.1 on Gemini and Higgsfield. Rejected
+- `--thinking-level`: `minimal/high` for Gemini 3.1 Flash.
+  Nano Banana 3 and 2.1 accept `minimal/medium/high` on Gemini and Higgsfield. Rejected
   for other models.
+- `--background`: Nano Banana 3 accepts `auto` (default), `transparent`, or
+  `opaque` on Gemini and Higgsfield. Transparent output retains the PNG alpha channel.
 - `--output-format`: `png` by default. Choose `gif` with GPT Image 2.6 Flare or
   Sunburst on OpenAI or Higgsfield, optionally with still references. GIFs use
   provider defaults for frame count and timing. For Higgsfield GIFs, omit
   `--aspect-ratio` and `--size` to use its default frame size.
+  Nano Banana 3 on Gemini also accepts `layers` and `svg`, with a new folder
+  as `--output` for either format.
 - `experimental` (`meta/muse-image`): `--aspect-ratio` accepts
   `auto 1:1 2:3 3:2 3:4 4:3 9:16 16:9 21:9 9:21`; `--size`, `--quality`, and
   `--thinking-level` are rejected. Requests go to OpenRouter's
@@ -231,6 +238,31 @@ existing bounded create retry policy; direct API image routes submit once.
 After an interruption or ambiguous provider error, inspect the provider account
 before manually rerunning a paid request. No paid generation is performed by
 `--dry-run`; it checks local validation, not remote access or API acceptance.
+
+### Nano Banana 3 layered exports
+
+Select the Gemini platform for Nano Banana in settings. Each command saves one
+export in a new folder. Omitting `--output` derives the folder from the
+configured filename template, with a `.layers` or `.svg-export` suffix.
+
+```bash
+sozocraft-cli image generate --model gemini-nano-banana-3 \
+  --prompt "Separate the background, mascot, and title" \
+  --reference poster.png --output-format layers --size 2K \
+  --output poster-layers --dry-run
+
+sozocraft-cli image generate --model gemini-nano-banana-3 \
+  --prompt "Make a jazz poster titled Blue Hour with editable typography" \
+  --output-format svg --size 2K --output poster-svg --dry-run
+```
+
+PNG Layers needs one PNG or JPEG source. Name the desired foreground elements
+in the prompt and leave the aspect ratio automatic or set it to match the source.
+The files are numbered from `layer_00_background.png` in stacking order.
+Layered SVG takes a prompt and optional references at `1K` or `2K` and saves
+`artwork.svg` and `preview.png`. Both formats use the automatic background and
+accept up to 20 MiB of base64-encoded source data per request. The CLI
+`completed` event reports the export folder and all file paths.
 
 ## PixelLab characters and animation (CLI only)
 

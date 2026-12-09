@@ -1,5 +1,18 @@
 # DEVLOG
 
+## 2026-12-09
+
+- Checkpoint release `0.36.0` for Nano Banana 3 and layered exports.
+  Synchronized package, Rust, Tauri, and Cargo lockfile versions.
+
+- Added Nano Banana 3 to the Gemini and Higgsfield routes in desktop and CLI.
+  It appears first in both model pickers and supports up to 8K resolution,
+  14 image references, three thinking levels, and native PNG transparency.
+  The CLI preserves the provider's PNG bytes and exposes `--background`.
+- Added PNG Layers and Layered SVG to Nano Banana 3 on Gemini in desktop and
+  CLI. Layered exports save to a new folder, and desktop history previews the
+  PNG files and displays the export folder.
+
 ## 2026-11-29
 
 - Checkpoint release `0.35.0` for Seedance original-image uploads, GPT Image

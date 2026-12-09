@@ -15,12 +15,21 @@ pub const GEMINI_3_PRO_IMAGE_SIZES: [&str; 3] = ["1K", "2K", "4K"];
 pub const GEMINI_3_FLASH_IMAGE_SIZES: [&str; 4] = ["512", "1K", "2K", "4K"];
 pub const GEMINI_3_FLASH_THINKING_LEVELS: [&str; 2] = ["minimal", "high"];
 pub const NANO_BANANA_2_1_IMAGE_SIZES: [&str; 3] = ["1K", "2K", "4K"];
-pub const NANO_BANANA_2_1_THINKING_LEVELS: [&str; 3] = ["minimal", "medium", "high"];
+pub const NANO_BANANA_3: &str = "gemini-nano-banana-3";
+pub const HIGGSFIELD_NANO_BANANA_3: &str = "nano_banana_3";
+pub const NANO_BANANA_3_IMAGE_SIZES: [&str; 4] = ["1K", "2K", "4K", "8K"];
+pub const NANO_BANANA_THINKING_LEVELS: [&str; 3] = ["minimal", "medium", "high"];
+
+pub fn is_nano_banana_3(model: &str) -> bool {
+    matches!(model, NANO_BANANA_3 | HIGGSFIELD_NANO_BANANA_3)
+}
 
 pub fn max_reference_images(model: &str) -> usize {
     match model {
         "gemini-2.5-flash-image" => 3,
-        "gemini-nano-banana-2.1"
+        NANO_BANANA_3
+        | HIGGSFIELD_NANO_BANANA_3
+        | "gemini-nano-banana-2.1"
         | "gemini-3.1-flash-image-preview"
         | "gemini-3-pro-image-preview" => 14,
         _ => 0,

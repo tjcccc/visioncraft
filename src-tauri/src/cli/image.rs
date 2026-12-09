@@ -6,7 +6,8 @@ use super::{
 };
 use crate::{
     filename_template::resolve_output_path,
-    image_meta, local_config,
+    gemini_models::is_nano_banana_3,
+    image_meta, layered_output, local_config,
     models::{AppSettings, GenerationRequest, ImageOutputFormat},
 };
 use chrono::Local;
@@ -20,7 +21,11 @@ pub(super) async fn execute(options: GenerateImage) -> Result<(), String> {
     let format = request.options.output_format();
     let extension = format.extension();
     if let Some(path) = &options.output {
-        validate_output(path, extension)?;
+        if format.is_layered() {
+            layered_output::check_destination(path)?;
+        } else {
+            validate_output(path, extension)?;
+        }
     }
     let platform = crate::generation_platform(&request, &settings);
     if options.dry_run {
@@ -34,7 +39,12 @@ pub(super) async fn execute(options: GenerateImage) -> Result<(), String> {
     let request_id = Uuid::new_v4().to_string();
     let timestamp = Local::now();
     let path = output_path(&options, &request, &settings, &request_id, timestamp, 1)?;
-    let first_output = Output::for_path(path, extension)?;
+    let first_output = if format.is_layered() {
+        layered_output::check_destination(&path)?;
+        None
+    } else {
+        Some(Output::for_path(path.clone(), extension)?)
+    };
     // This local ID records the attempt; it is not a resumable provider operation.
     emit(
         &json!({"status":"started", "mediaType":"image", "provider":request.provider,
@@ -43,10 +53,21 @@ pub(super) async fn execute(options: GenerateImage) -> Result<(), String> {
     let response = crate::generate_with_provider(&request, &settings)
         .await
         .map_err(|error| sanitize_error(&error, &key, &request, &settings))?;
+    if let Some(artwork) = response.layered {
+        let saved = layered_output::save(&path, artwork)?;
+        let mut paths = saved.png_paths.clone();
+        paths.extend(saved.svg_path.clone());
+        return emit(&json!({
+            "status":"completed", "mediaType":"image", "provider":request.provider,
+            "model":request.model, "platform":platform, "requestId":request_id,
+            "outputPaths":paths, "imageCount":saved.png_paths.len(), "outputDirectory":saved.directory,
+            "svgPath":saved.svg_path, "outputFormat":format
+        }));
+    }
     if response.images.is_empty() {
         return Err("Image provider returned no image data. Check the provider response or account before retrying.".to_string());
     }
-    let mut first_output = Some(first_output);
+    let mut first_output = first_output;
     let mut paths = Vec::new();
     for (index, image) in response.images.into_iter().enumerate() {
         let (bytes, (width, height)) = match format {
@@ -55,12 +76,28 @@ pub(super) async fn execute(options: GenerateImage) -> Result<(), String> {
                 (image.bytes, dimensions)
             }
             ImageOutputFormat::Png => {
-                let decoded = image_request::decode_image(&image.bytes)?;
-                let mut png = Vec::new();
-                decoded
-                    .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
-                    .map_err(|_| "Cannot encode generated PNG.")?;
-                (png, (decoded.width(), decoded.height()))
+                let nano_banana_3 = is_nano_banana_3(&request.model);
+                let decoded = if nano_banana_3
+                    && matches!(request.options.image_size.as_deref(), Some("8K" | "8k"))
+                {
+                    // A square 8K RGBA image alone uses 256 MiB before decoding overhead.
+                    image_request::decode_image_with_limit(&image.bytes, 384 * 1024 * 1024)?
+                } else {
+                    image_request::decode_image(&image.bytes)?
+                };
+                let dimensions = (decoded.width(), decoded.height());
+                if nano_banana_3 && image_meta::is_png(&image.bytes) {
+                    (image.bytes, dimensions)
+                } else {
+                    let mut png = Vec::new();
+                    decoded
+                        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+                        .map_err(|_| "Cannot encode generated PNG.")?;
+                    (png, dimensions)
+                }
+            }
+            ImageOutputFormat::Layers | ImageOutputFormat::Svg => {
+                return Err("Gemini returned no layered output.".to_string());
             }
         };
         let output = if let Some(output) = first_output.take() {

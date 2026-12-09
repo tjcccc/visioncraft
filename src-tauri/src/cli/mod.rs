@@ -44,13 +44,15 @@ Image generate options:
   --aspect-ratio RATIO  Model-supported ratio; GPT native uses --size instead.
                         Muse Image: auto 1:1 2:3 3:2 3:4 4:3 9:16 16:9 21:9 9:21
                         Seedream 5.0: auto plus 17 ratios (see docs/agent-cli.md)
-  --size SIZE           Gemini: 512/1K/2K/4K; GPT native: WIDTHxHEIGHT/auto;
-                        xAI: 1k/2k; Higgsfield: 1k/2k/4k;
+  --size SIZE           Gemini: 512/1K/2K/4K/8K (model-dependent); GPT native: WIDTHxHEIGHT/auto;
+                        xAI: 1k/2k; Higgsfield: 1k/2k/4k/8k (model-dependent);
                         Seedream 5.0 Pro/Flash: 1K/2K, Lite: 2K/4K
   --quality LEVEL       Model-supported quality; Higgsfield Grok: std/pro
-  --thinking-level LEVEL Nano Banana 2.1: minimal/medium/high; Gemini Flash 3.1: minimal/high
-  --output-format FORMAT  png (default) or gif (GPT Image 2.6 on OpenAI or Higgsfield)
-  --output FILE         New .png or .gif file (default: configured filename template)
+  --thinking-level LEVEL Nano Banana 2.1 and 3: minimal/medium/high; Gemini Flash 3.1: minimal/high
+  --background MODE      Nano Banana 3: auto (default), transparent, or opaque
+  --output-format FORMAT  png (default), gif (GPT Image 2.6 on OpenAI or Higgsfield),
+                          layers or svg (Nano Banana 3 on Gemini)
+  --output PATH         New .png/.gif file or new folder for layers/svg (default: template)
   --dry-run             Validate without API keys, network, or output writes
 
 Video generate options:

@@ -381,6 +381,7 @@ mod tests {
                 quality: None,
                 unlimited: None,
                 output_format: None,
+                background: None,
             },
         }
     }

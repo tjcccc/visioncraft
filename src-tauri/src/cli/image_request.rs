@@ -4,6 +4,7 @@ use super::{
 };
 use crate::{
     experimental_image, file_access,
+    gemini_models::HIGGSFIELD_NANO_BANANA_3,
     models::{
         default_gpt_image_model, is_gpt_image_model, validate_gpt_image_platform, AppSettings,
         GenerationOptions, GenerationRequest, HIGGSFIELD_NANO_BANANA_2_1, NANO_BANANA_MODELS,
@@ -90,6 +91,7 @@ pub(super) fn build(
             top_p: None,
             unlimited: None,
             output_format: options.output_format,
+            background: options.background,
         },
     };
     request.validate()?;
@@ -158,6 +160,9 @@ fn validate_options(request: &GenerationRequest, platform: &str) -> Result<(), S
     }
     if let Some(size) = options.image_size.as_deref() {
         let valid = match (request.provider.as_str(), platform) {
+            (_, "higgsfield") if model == HIGGSFIELD_NANO_BANANA_3 => {
+                ["1k", "2k", "4k", "8k"].contains(&size)
+            }
             (_, "higgsfield") => {
                 model != "nano_banana"
                     && model != "grok_image"
@@ -173,11 +178,11 @@ fn validate_options(request: &GenerationRequest, platform: &str) -> Result<(), S
         }
     }
     if options.thinking_level.is_some()
-        && model != HIGGSFIELD_NANO_BANANA_2_1
+        && !matches!(model, HIGGSFIELD_NANO_BANANA_2_1 | HIGGSFIELD_NANO_BANANA_3)
         && crate::gemini::supported_thinking_level(request).is_none()
     {
         return Err(
-            "--thinking-level requires Gemini 3.1 Flash (minimal or high) or Nano Banana 2.1 on Gemini or Higgsfield (minimal, medium, or high)."
+            "--thinking-level requires Gemini 3.1 Flash (minimal or high), Nano Banana 2.1, or Nano Banana 3 (minimal, medium, or high)."
                 .to_string(),
         );
     }
@@ -197,6 +202,13 @@ fn validate_options(request: &GenerationRequest, platform: &str) -> Result<(), S
 }
 
 pub(super) fn decode_image(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    decode_image_with_limit(bytes, 256 * 1024 * 1024)
+}
+
+pub(super) fn decode_image_with_limit(
+    bytes: &[u8],
+    max_alloc: u64,
+) -> Result<image::DynamicImage, String> {
     if bytes.len() > 100 * 1024 * 1024 {
         return Err("Image exceeds the 100 MiB limit.".to_string());
     }
@@ -210,7 +222,7 @@ pub(super) fn decode_image(bytes: &[u8]) -> Result<image::DynamicImage, String> 
         return Err("Image must contain PNG or JPEG data.".to_string());
     }
     let mut limits = image::Limits::default();
-    limits.max_alloc = Some(256 * 1024 * 1024);
+    limits.max_alloc = Some(max_alloc);
     reader.limits(limits);
     reader
         .decode()
@@ -227,6 +239,25 @@ mod tests {
             ..Default::default()
         }
     }
+
+    #[test]
+    fn nano_banana_3_uses_platform_specific_sizes_and_background() {
+        let mut settings = AppSettings::default();
+        let mut value = options(crate::gemini_models::NANO_BANANA_3);
+        value.background = Some(crate::models::ImageBackground::Opaque);
+        value.size = Some("8K".to_string());
+        assert!(build(&value, &settings).is_ok());
+        value.model = Some("gemini-nano-banana-2.1".to_string());
+        assert!(build(&value, &settings).is_err());
+        value.model = Some(HIGGSFIELD_NANO_BANANA_3.to_string());
+        assert!(build(&value, &settings).is_err());
+
+        settings.nano_banana_api_platform = "higgsfield".to_string();
+        assert!(build(&value, &settings).is_err());
+        value.size = Some("8k".to_string());
+        assert!(build(&value, &settings).is_ok());
+    }
+
     #[test]
     fn respects_model_platform_and_provider_boundaries() {
         let mut settings = AppSettings::default();

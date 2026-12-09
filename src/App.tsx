@@ -42,7 +42,7 @@ import { fileNameFromPath, isSupportedImagePath } from "./utils/referenceImages"
 import { textareaIndexFromPoint } from "./utils/textareaPosition";
 import sozocraftIconDark from "./assets/sozocraft-icon-dark.png";
 import sozocraftIconLight from "./assets/sozocraft-icon-light.png";
-import type { AppSettings } from "./types";
+import type { AppSettings, ImageBackground } from "./types";
 
 const MIN_COLUMN_WIDTHS = [24, 24, 28];
 type FileDropZone = "prompt-editor" | "generation" | "output";
@@ -372,11 +372,15 @@ export function App() {
       const importedTemperature = roundedNumberValue(options.temperature);
       const importedTopP = roundedNumberValue(options.topP);
       const importedUnlimited = booleanValue(options.unlimited);
+      const background: ImageBackground = options.background === "transparent" || options.background === "opaque"
+        ? options.background
+        : "auto";
       const importedOptions = {
         aspectRatio: normalized.aspectRatio,
         imageSize: normalized.imageSize,
         quality: normalized.quality,
         thinkingLevel: normalized.thinkingLevel,
+        background,
         ...(importedTemperature === null ? {} : { temperature: importedTemperature }),
         ...(importedTopP === null ? {} : { topP: importedTopP }),
         ...(importedUnlimited === null ? {} : { unlimited: importedUnlimited }),

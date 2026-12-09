@@ -1,4 +1,7 @@
+export const NANO_BANANA_3 = "gemini-nano-banana-3";
+
 export type GeminiImageModelId =
+  | typeof NANO_BANANA_3
   | "gemini-nano-banana-2.1"
   | "gemini-3.1-flash-image-preview"
   | "gemini-3-pro-image-preview"
@@ -27,28 +30,31 @@ export type GeminiImageOptions = {
   thinkingLevel: string;
 };
 
+const FLASH_ASPECT_RATIOS = [
+  "Auto", "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1",
+  "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+];
+
 export const GEMINI_IMAGE_MODELS: Record<GeminiImageModelId, GeminiImageModelConfig> = {
+  [NANO_BANANA_3]: {
+    id: NANO_BANANA_3,
+    label: "Gemini Nano Banana 3",
+    productName: "Nano Banana 3",
+    aspectRatios: FLASH_ASPECT_RATIOS,
+    imageSizes: ["1K", "2K", "4K", "8K"],
+    thinkingLevels: ["minimal", "medium", "high"],
+    maxReferenceImages: 14,
+    defaults: {
+      aspectRatio: "1:1",
+      imageSize: "2K",
+      thinkingLevel: "medium",
+    },
+  },
   "gemini-nano-banana-2.1": {
     id: "gemini-nano-banana-2.1",
     label: "Gemini Nano Banana 2.1",
     productName: "Nano Banana 2.1",
-    aspectRatios: [
-      "Auto",
-      "1:1",
-      "1:4",
-      "1:8",
-      "2:3",
-      "3:2",
-      "3:4",
-      "4:1",
-      "4:3",
-      "4:5",
-      "5:4",
-      "8:1",
-      "9:16",
-      "16:9",
-      "21:9",
-    ],
+    aspectRatios: FLASH_ASPECT_RATIOS,
     imageSizes: ["1K", "2K", "4K"],
     thinkingLevels: ["minimal", "medium", "high"],
     maxReferenceImages: 14,
@@ -62,23 +68,7 @@ export const GEMINI_IMAGE_MODELS: Record<GeminiImageModelId, GeminiImageModelCon
     id: "gemini-3.1-flash-image-preview",
     label: "Gemini 3.1 Flash Image Preview",
     productName: "Nano Banana 2",
-    aspectRatios: [
-      "Auto",
-      "1:1",
-      "1:4",
-      "1:8",
-      "2:3",
-      "3:2",
-      "3:4",
-      "4:1",
-      "4:3",
-      "4:5",
-      "5:4",
-      "8:1",
-      "9:16",
-      "16:9",
-      "21:9",
-    ],
+    aspectRatios: FLASH_ASPECT_RATIOS,
     imageSizes: ["512", "1K", "2K", "4K"],
     thinkingLevels: ["minimal", "high"],
     maxReferenceImages: 14,

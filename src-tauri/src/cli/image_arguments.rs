@@ -1,5 +1,5 @@
 use super::arguments::Command;
-use crate::models::ImageOutputFormat;
+use crate::models::{ImageBackground, ImageOutputFormat};
 use std::{collections::HashSet, path::PathBuf};
 
 #[derive(Debug, Default)]
@@ -13,6 +13,7 @@ pub(super) struct GenerateImage {
     pub size: Option<String>,
     pub quality: Option<String>,
     pub thinking_level: Option<String>,
+    pub background: Option<ImageBackground>,
     pub output_format: Option<ImageOutputFormat>,
     pub output: Option<PathBuf>,
     pub dry_run: bool,
@@ -42,6 +43,7 @@ pub(super) fn parse(args: &[String]) -> Result<Command, String> {
             "--size",
             "--quality",
             "--thinking-level",
+            "--background",
             "--output-format",
             "--output",
             "--dry-run",
@@ -71,11 +73,21 @@ pub(super) fn parse(args: &[String]) -> Result<Command, String> {
             "--size" => options.size = Some(value.clone()),
             "--quality" => options.quality = Some(value.clone()),
             "--thinking-level" => options.thinking_level = Some(value.clone()),
+            "--background" => {
+                options.background = Some(match value.as_str() {
+                    "auto" => ImageBackground::Auto,
+                    "transparent" => ImageBackground::Transparent,
+                    "opaque" => ImageBackground::Opaque,
+                    _ => return Err("--background must be auto, transparent, or opaque.".to_string()),
+                });
+            }
             "--output-format" => {
                 options.output_format = Some(match value.as_str() {
                     "png" => ImageOutputFormat::Png,
                     "gif" => ImageOutputFormat::Gif,
-                    _ => return Err("--output-format must be png or gif.".to_string()),
+                    "layers" => ImageOutputFormat::Layers,
+                    "svg" => ImageOutputFormat::Svg,
+                    _ => return Err("--output-format must be png, gif, layers, or svg.".to_string()),
                 });
             }
             "--output" => options.output = Some(PathBuf::from(value)),

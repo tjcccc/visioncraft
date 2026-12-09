@@ -1718,8 +1718,9 @@ button {
     justify-self: center;
 }
 
-.batch-info-bar {
+.batch-info {
     grid-row: 3;
+    min-width: 0;
 }
 
 .image-placeholder {

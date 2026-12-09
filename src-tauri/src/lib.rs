@@ -6,6 +6,7 @@ mod experimental_image;
 mod file_access;
 mod filename_template;
 mod gemini;
+mod gemini_layered;
 mod gemini_models;
 mod google_omni;
 mod google_veo;
@@ -13,6 +14,7 @@ mod higgsfield;
 mod higgsfield_output;
 mod higgsfield_video;
 mod image_meta;
+mod layered_output;
 mod local_config;
 #[cfg(target_os = "macos")]
 mod macos_app_icon;
@@ -437,7 +439,9 @@ async fn generate_images_inner(
         &request.model,
     )?;
     request.validate_output_platform(&settings)?;
-    reference_image_cache::optimize_request_reference_images(&mut request)?;
+    if !request.options.output_format().is_layered() {
+        reference_image_cache::optimize_request_reference_images(&mut request)?;
+    }
 
     let rendered_prompt = request.prompt.trim().to_string();
     let prompt_snapshot = request
@@ -497,6 +501,19 @@ async fn generate_images_inner(
                     cancelled = true;
                     break;
                 }
+                if let Some(artwork) = response.layered {
+                    match layered_output::save_desktop(
+                        artwork,
+                        &request,
+                        &settings,
+                        &batch,
+                        filename_datetime,
+                    ) {
+                        Ok(images) => batch.images = images,
+                        Err(error) => last_error = Some(error),
+                    }
+                    break;
+                }
                 if response.images.is_empty() {
                     let message = no_image_data_error(&request.provider, &response.metadata);
                     error_log::log_generation_error(&GenerationErrorLog {
@@ -512,7 +529,7 @@ async fn generate_images_inner(
                             .as_deref()
                             .or(effective_base_url(&request.provider, &settings)),
                         proxy_url: proxy_log_ref(generation_proxy_ref(&request, &settings)),
-                        timeout_seconds: provider_timeout(&request.provider, &settings),
+                        timeout_seconds: image_request_timeout(&request, &settings),
                         reference_image_count: error_log::reference_image_count(&item_request),
                         response_metadata: Some(error_log::no_image_metadata(&response.metadata)),
                     });
@@ -548,6 +565,9 @@ async fn generate_images_inner(
                                 continue;
                             }
                         },
+                        ImageOutputFormat::Layers | ImageOutputFormat::Svg => {
+                            return Err("Gemini returned no layered output.".to_string());
+                        }
                     };
 
                     let higgsfield_output = if is_higgsfield_provider(&request, &settings)
@@ -587,7 +607,7 @@ async fn generate_images_inner(
                                     proxy_url: proxy_log_ref(generation_proxy_ref(
                                         &request, &settings,
                                     )),
-                                    timeout_seconds: provider_timeout(&request.provider, &settings),
+                                    timeout_seconds: image_request_timeout(&request, &settings),
                                     reference_image_count: error_log::reference_image_count(
                                         &item_request,
                                     ),
@@ -640,6 +660,7 @@ async fn generate_images_inner(
                             "temperature": request.options.temperature,
                             "topP": request.options.top_p,
                             "thinkingLevel": request.options.thinking_level.clone(),
+                            "background": request.options.background,
                             "quality": request.options.quality.clone(),
                             "unlimited": request.options.unlimited,
                         },
@@ -704,7 +725,7 @@ async fn generate_images_inner(
                         .as_deref()
                         .or(effective_base_url(&request.provider, &settings)),
                     proxy_url: proxy_log_ref(generation_proxy_ref(&request, &settings)),
-                    timeout_seconds: provider_timeout(&request.provider, &settings),
+                    timeout_seconds: image_request_timeout(&request, &settings),
                     reference_image_count: error_log::reference_image_count(&item_request),
                     response_metadata: None,
                 });
@@ -760,6 +781,7 @@ fn filename_model(model: &str) -> &str {
     }
     match model {
         "gemini-3-pro-image-preview" => "nano-banana-pro",
+        gemini_models::NANO_BANANA_3 | gemini_models::HIGGSFIELD_NANO_BANANA_3 => "nano-banana-3",
         "gemini-nano-banana-2.1" | models::HIGGSFIELD_NANO_BANANA_2_1 => "nano-banana-2.1",
         "gemini-3.1-flash-image-preview" => "nano-banana-2",
         "gemini-2.5-flash-image" => "nano-banana",
@@ -799,6 +821,18 @@ fn provider_timeout(provider: &str, settings: &AppSettings) -> u64 {
         "gpt-image" => settings.openai_timeout_seconds,
         "grok-imagine" => settings.xai_timeout_seconds,
         _ => settings.gemini_timeout_seconds,
+    }
+}
+
+fn image_request_timeout(request: &GenerationRequest, settings: &AppSettings) -> u64 {
+    let configured = provider_timeout(&request.provider, settings);
+    if request.options.output_format().is_layered()
+        || (gemini_models::is_nano_banana_3(&request.model)
+            && matches!(request.options.image_size.as_deref(), Some("8K" | "8k")))
+    {
+        configured.max(300)
+    } else {
+        configured
     }
 }
 
@@ -877,17 +911,26 @@ struct ProviderGeneratedImage {
 struct ProviderResponse {
     images: Vec<ProviderGeneratedImage>,
     metadata: serde_json::Value,
+    layered: Option<gemini_layered::Artwork>,
 }
 
 async fn generate_with_provider(
     request: &GenerationRequest,
     settings: &AppSettings,
 ) -> Result<ProviderResponse, String> {
+    if request.options.output_format().is_layered() {
+        request.validate_output_platform(settings)?;
+        return Ok(ProviderResponse {
+            images: Vec::new(),
+            metadata: serde_json::Value::Null,
+            layered: Some(gemini_layered::generate(request, settings).await?),
+        });
+    }
     if is_higgsfield_provider(request, settings) {
         let response = higgsfield::generate_image(
             request,
             settings.higgsfield_cli_path.clone(),
-            provider_timeout(&request.provider, settings),
+            image_request_timeout(request, settings),
             higgsfield_proxy(settings),
         )
         .await?;
@@ -901,6 +944,7 @@ async fn generate_with_provider(
                 })
                 .collect(),
             metadata: response.metadata,
+            layered: None,
         });
     }
 
@@ -913,7 +957,7 @@ async fn generate_with_provider(
                     .clone()
                     .or_else(|| settings.optional_base_url.clone()),
                 provider_proxy("nano-banana", settings),
-                provider_timeout("nano-banana", settings),
+                image_request_timeout(request, settings),
             )
             .map_err(|err| err.to_string())?;
             let response = client
@@ -930,6 +974,7 @@ async fn generate_with_provider(
                     })
                     .collect(),
                 metadata: response.metadata,
+                layered: None,
             })
         }
         "gpt-image" => {
@@ -971,6 +1016,7 @@ async fn generate_with_provider(
                     })
                     .collect(),
                 metadata: response.metadata,
+                layered: None,
             })
         }
         "grok-imagine" => {
@@ -998,6 +1044,7 @@ async fn generate_with_provider(
                     })
                     .collect(),
                 metadata: response.metadata,
+                layered: None,
             })
         }
         experimental_image::PROVIDER_ID => {
@@ -1013,6 +1060,7 @@ async fn generate_with_provider(
                     })
                     .collect(),
                 metadata: response.metadata,
+                layered: None,
             })
         }
         value => Err(format!("Unsupported image provider: {value}")),

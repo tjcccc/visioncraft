@@ -65,6 +65,10 @@ export function ImageTile({
   onPreview?: () => void;
 }) {
   const [dimensions, setDimensions] = useState<string | null>(null);
+  const format = image.metadata?.outputFormat;
+  const caption = format === "layers"
+    ? index === 1 ? "Layer 0 · Background" : `Layer ${index - 1}`
+    : format === "svg" ? "SVG preview" : `#${index}`;
 
   useEffect(() => {
     setDimensions(null);
@@ -114,7 +118,7 @@ export function ImageTile({
         <div className="image-placeholder">Loading</div>
       )}
       <footer>
-        <span>{dimensions ? `#${index} (${dimensions})` : `#${index}`}</span>
+        <span>{dimensions ? `${caption} (${dimensions})` : caption}</span>
       </footer>
     </article>
   );

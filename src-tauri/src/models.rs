@@ -1,4 +1,6 @@
-use crate::gemini_models::max_reference_images;
+use crate::gemini_models::{
+    is_nano_banana_3, max_reference_images, HIGGSFIELD_NANO_BANANA_3, NANO_BANANA_3,
+};
 use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -581,11 +583,19 @@ impl GenerationRequest {
                 self.provider, self.model
             ));
         }
+        if self.model == NANO_BANANA_3 {
+            crate::gemini::validate_nano_banana_3_options(self)?;
+        } else if self.options.background.is_some() && self.model != HIGGSFIELD_NANO_BANANA_3 {
+            return Err("The background option requires Nano Banana 3.".to_string());
+        }
         let supports_gif = self.provider == "gpt-image"
             && (is_higgsfield_gpt_image_2_6(&self.model)
                 || matches!(self.model.as_str(), "gpt-image-2.6-flare" | "gpt-image-2.6-sunburst"));
         if self.options.output_format() == ImageOutputFormat::Gif && !supports_gif {
             return Err("GIF output requires GPT Image 2.6 Flare or Sunburst on OpenAI or Higgsfield.".to_string());
+        }
+        if self.options.output_format().is_layered() {
+            crate::gemini_layered::validate_request(self)?;
         }
         if !IMAGE_PROVIDERS.contains(&self.provider.as_str())
             && self
@@ -643,6 +653,12 @@ impl GenerationRequest {
     }
 
     pub(crate) fn validate_output_platform(&self, settings: &AppSettings) -> Result<(), String> {
+        if is_nano_banana_3(&self.model) {
+            let platform = if self.model == NANO_BANANA_3 { "gemini" } else { "higgsfield" };
+            if settings.nano_banana_api_platform != platform {
+                return Err(format!("Model {} requires the {platform} platform.", self.model));
+            }
+        }
         let base_url = self
             .base_url
             .as_deref()
@@ -743,7 +759,8 @@ pub(crate) fn validate_ark_asset_id(id: &str) -> Result<(), String> {
 }
 
 pub(crate) const HIGGSFIELD_NANO_BANANA_2_1: &str = "nano_banana_2_1";
-pub const HIGGSFIELD_NANO_BANANA_MODELS: [&str; 4] = [
+pub const HIGGSFIELD_NANO_BANANA_MODELS: [&str; 5] = [
+    HIGGSFIELD_NANO_BANANA_3,
     HIGGSFIELD_NANO_BANANA_2_1,
     "nano_banana_2",
     "nano_banana_flash",
@@ -826,11 +843,13 @@ fn supported_model(provider: &str, model: &str) -> bool {
     }
 }
 
-pub const NANO_BANANA_MODELS: [&str; 8] = [
+pub const NANO_BANANA_MODELS: [&str; 10] = [
+    NANO_BANANA_3,
     "gemini-nano-banana-2.1",
     "gemini-3-pro-image-preview",
     "gemini-3.1-flash-image-preview",
     "gemini-2.5-flash-image",
+    HIGGSFIELD_NANO_BANANA_3,
     HIGGSFIELD_NANO_BANANA_2_1,
     "nano_banana_2",
     "nano_banana_flash",
@@ -844,6 +863,7 @@ fn max_reference_images_for_provider(provider: &str, model: &str) -> usize {
         crate::experimental_image::PROVIDER_ID => {
             crate::experimental_image::model(model).map_or(0, |model| model.max_reference_images)
         }
+        "nano-banana" if model == HIGGSFIELD_NANO_BANANA_3 => max_reference_images(model),
         "nano-banana" if model == HIGGSFIELD_NANO_BANANA_2_1 => 14,
         "nano-banana" if HIGGSFIELD_NANO_BANANA_MODELS.contains(&model) => 8,
         _ => max_reference_images(model),
@@ -856,6 +876,8 @@ pub enum ImageOutputFormat {
     #[default]
     Png,
     Gif,
+    Layers,
+    Svg,
 }
 
 impl ImageOutputFormat {
@@ -863,6 +885,30 @@ impl ImageOutputFormat {
         match self {
             Self::Png => "png",
             Self::Gif => "gif",
+            Self::Layers => "layers",
+            Self::Svg => "svg-export",
+        }
+    }
+
+    pub(crate) fn is_layered(self) -> bool {
+        matches!(self, Self::Layers | Self::Svg)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageBackground {
+    Auto,
+    Transparent,
+    Opaque,
+}
+
+impl ImageBackground {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Transparent => "transparent",
+            Self::Opaque => "opaque",
         }
     }
 }
@@ -879,6 +925,8 @@ pub struct GenerationOptions {
     pub unlimited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_format: Option<ImageOutputFormat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<ImageBackground>,
 }
 
 impl GenerationOptions {
@@ -898,6 +946,7 @@ impl Default for GenerationOptions {
             quality: None,
             unlimited: Some(false),
             output_format: None,
+            background: None,
         }
     }
 }

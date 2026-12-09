@@ -198,6 +198,127 @@ fn sample_gif() -> Vec<u8> {
 }
 
 #[test]
+fn gemini_nano_banana_3_uses_the_saved_model_and_publishes_the_final_rgba_png() {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(2, 3)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let body = json!({"candidates":[{"content":{"parts":[
+        {"thought":true, "inlineData":{"mimeType":"image/png","data":"ignored thought image"}},
+        {"inlineData":{"mimeType":"image/png","data":general_purpose::STANDARD.encode(&png)}}
+    ]}}]});
+    let (endpoint, server) = mock_provider(body.to_string());
+    let workspace = Workspace::new(&format!(
+        "[gemini]\napi_key='test-only-key'\nbase_url='{endpoint}'\nproxy_enabled=false\ndefault_model='gemini-nano-banana-3'\n"
+    ));
+    let output = workspace.run(&[
+        "--prompt", "A sprite with no backdrop",
+        "--aspect-ratio", "1:8",
+        "--size", "8K",
+        "--thinking-level", "medium",
+        "--background", "transparent",
+        "--output", "sprite.png",
+    ]);
+    let events = events(&output);
+    assert!(output.status.success(), "{events:?}");
+    assert_eq!(events[2]["imageCount"], 1);
+    assert_eq!(fs::read(workspace.0.join("sprite.png")).unwrap(), png);
+    let request = server.join().unwrap();
+    assert!(request.starts_with("POST /gemini-nano-banana-3:generateContent "));
+    let (_, body) = request.split_once("\r\n\r\n").unwrap();
+    let body: Value = serde_json::from_str(body).unwrap();
+    let config = &body["generationConfig"];
+    assert_eq!(config["imageConfig"], json!({
+        "aspectRatio":"1:8", "imageSize":"8K", "background":"TRANSPARENT"
+    }));
+    assert_eq!(config["thinkingConfig"]["thinkingLevel"], "medium");
+    assert_eq!(config["responseFormat"]["image"]["mimeType"], "IMAGE_PNG");
+}
+
+#[test]
+fn gemini_nano_banana_3_exports_ordered_layers_and_editable_svg() {
+    let make_png = |rgba| {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(2, 3, image::Rgba(rgba))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        png.into_inner()
+    };
+    let layers = [
+        make_png([0, 0, 0, 255]),
+        make_png([255, 0, 0, 127]),
+        make_png([0, 255, 0, 127]),
+    ];
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><g><text>Title</text></g></svg>"#;
+    let output_part = |mime: &str, bytes: &[u8]| {
+        json!({"type":"image", "mime_type":mime, "data":general_purpose::STANDARD.encode(bytes)})
+    };
+
+    for format in ["layers", "svg"] {
+        let parts: Vec<_> = if format == "layers" {
+            layers.iter().map(|png| output_part("image/png", png)).collect()
+        } else {
+            vec![output_part("image/svg+xml", svg), output_part("image/png", &layers[0])]
+        };
+        let body = json!({"status":"completed", "steps":[
+            {"type":"thought", "content":[output_part("image/png", b"ignored")]},
+            {"type":"model_output", "content":parts}
+        ]});
+        let (endpoint, server) = mock_provider(body.to_string());
+        let workspace = Workspace::new(&format!(
+            "[gemini]\napi_key='test-only-key'\nbase_url='{endpoint}/v1beta/models'\nproxy_enabled=false\n"
+        ));
+        fs::write(workspace.0.join("source.png"), &layers[0]).unwrap();
+        let args = [
+            "--model", "gemini-nano-banana-3", "--prompt", "Separate the title and mascot",
+            "--reference", "source.png", "--output-format", format, "--output", "export",
+        ];
+        let result = workspace.run(&args);
+        let output = events(&result);
+        assert!(result.status.success(), "{output:?}");
+        assert_eq!(output.len(), 2);
+        assert_eq!(output[1]["status"], "completed");
+        assert_eq!(output[1]["outputFormat"], format);
+        let directory = workspace.0.join("export");
+        let request = server.join().unwrap();
+        assert!(request.starts_with("POST /v1beta/interactions "));
+        let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+        assert!(headers.to_ascii_lowercase().contains("api-revision: 2026-05-20"));
+        let body: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body["store"], false);
+        assert_eq!(body["input"][0]["mime_type"], "image/png");
+        if format == "layers" {
+            assert_eq!(body["response_format"]["mime_type"], "image/png");
+            assert!(body["input"][1]["text"].as_str().unwrap().contains("stacking order"));
+            for (file, expected) in ["layer_00_background.png", "layer_01.png", "layer_02.png"]
+                .into_iter().zip(&layers)
+            {
+                assert_eq!(fs::read(directory.join(file)).unwrap(), *expected);
+            }
+        } else {
+            assert_eq!(body["generation_config"]["image_config"]["task"], "svg_layering");
+            assert_eq!(fs::read(directory.join("artwork.svg")).unwrap(), svg);
+            assert_eq!(fs::read(directory.join("preview.png")).unwrap(), layers[0]);
+        }
+
+        assert!(!workspace.run(&args).status.success(), "existing exports must be preserved");
+    }
+}
+
+#[test]
+fn gemini_layered_output_dry_run_checks_sources_and_svg_resolution() {
+    let workspace = Workspace::new("");
+    let args = ["--model", "gemini-nano-banana-3", "--prompt", "Poster", "--dry-run"];
+    let run_with = |options: &[&str]| workspace.run(&[args.as_slice(), options].concat());
+    assert!(!run_with(&["--output-format", "layers"]).status.success());
+    assert!(!run_with(&["--output-format", "svg", "--size", "8K"]).status.success());
+    assert!(!run_with(&["--output-format", "svg", "--background", "transparent"]).status.success());
+    assert!(run_with(&["--output-format", "svg", "--size", "2K", "--output", "export"]).status.success());
+    assert!(!workspace.0.join("export").exists());
+}
+
+#[test]
 fn openai_gif_generation_and_edits_publish_original_animation_bytes() {
     let gif = sample_gif();
     let body = json!({"data":[{"b64_json":general_purpose::STANDARD.encode(&gif)}]});

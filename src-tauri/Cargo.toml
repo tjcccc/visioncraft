@@ -1,6 +1,6 @@
 [package]
 name = "sozocraft"
-version = "0.35.0"
+version = "0.36.0"
 description = "A desktop AI visual generation studio and prompt workspace."
 authors = ["SozoCraft"]
 edition = "2021"
@@ -23,6 +23,7 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png"] }
 hmac = "0.12"
+quick-xml = "0.39"
 reqwest = { version = "0.12", features = ["json", "multipart", "rustls-tls"], default-features = false }
 rusqlite = { version = "0.32", features = ["bundled"] }
 sanitize-filename = "0.6"

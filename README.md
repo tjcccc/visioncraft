@@ -14,7 +14,9 @@ The current app includes:
 - Tauri 2 desktop shell
 - React + TypeScript frontend
 - Rust backend
-- Gemini and Higgsfield CLI image generation for Nano Banana / Nano Banana Pro
+- Gemini and Higgsfield CLI image generation, including Nano Banana 3 with
+  transparent PNG output, resolutions up to 8K, and up to 14 reference images
+- Nano Banana 3 PNG layer decomposition and editable SVG export on Gemini
 - OpenAI GPT-Image text-to-image generation
 - xAI Grok Imagine text-to-image generation
 - Experimental image mode for trying other providers' models through
@@ -130,9 +132,10 @@ For example:
 
 ```bash
 sozocraft-cli image generate \
-  --model gemini-3.1-flash-image-preview \
-  --prompt "Pixel-art character contact pose, fixed camera, solid background" \
-  --size 1K --aspect-ratio 1:1 --output ./outputs/contact.png --dry-run
+  --model gemini-nano-banana-3 \
+  --prompt "Pixel-art character contact pose, fixed camera" \
+  --size 1K --aspect-ratio 1:1 --background transparent \
+  --output ./outputs/contact.png --dry-run
 ```
 
 Agents can also generate videos with Google Veo/Omni, Seedance through Ark or
@@ -371,6 +374,13 @@ Generation controls are model-aware:
 
 Reference images are selected with the native file picker and sent to Gemini as
 inline image data. Supported picker formats are PNG, JPEG, and WebP.
+
+With **Nano Banana 3** on **Gemini**, the **Output Format** control also offers
+**PNG Layers** and **Layered SVG**. PNG Layers takes one PNG or JPEG source and
+saves an ordered stack of 3–6 aligned PNGs. Layered SVG saves an editable SVG
+and a PNG preview at 1K or 2K. SozoCraft puts each result in a new export
+folder and shows the PNG files and folder path in Output Images.
+Both modes are available in the [agent CLI](docs/agent-cli.md#nano-banana-3-layered-exports).
 
 When the Nano Banana API platform is set to Higgsfield CLI, SozoCraft routes
 generation through the installed `higgsfield` command and follows the

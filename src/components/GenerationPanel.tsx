@@ -1,7 +1,7 @@
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import type { AppSettings, ImageOutputFormat, ReferenceImageInput } from "../types";
+import type { AppSettings, ImageBackground, ImageOutputFormat, ReferenceImageInput } from "../types";
 import type { LightboxImage } from "./ImageLightbox";
 import {
   GPT_IMAGE_PLATFORM_MODELS,
@@ -37,6 +37,8 @@ export function GenerationPanel(props: {
   imageSize: string;
   setImageSize: (value: string) => void;
   canGenerateGif: boolean;
+  canGenerateLayers: boolean;
+  layeredOutput: boolean;
   outputFormat: ImageOutputFormat;
   setOutputFormat: (value: ImageOutputFormat) => void;
   usesHiggsfieldGifDefaults: boolean;
@@ -48,6 +50,9 @@ export function GenerationPanel(props: {
   setQuality: (value: string) => void;
   thinkingLevel: string;
   setThinkingLevel: (value: string) => void;
+  canSetBackground: boolean;
+  background: ImageBackground;
+  setBackground: (value: ImageBackground) => void;
   unlimited: boolean;
   setUnlimited: (value: boolean) => void;
   referenceImages: ReferenceImageInput[];
@@ -62,13 +67,15 @@ export function GenerationPanel(props: {
     activePlatform,
   );
   const aspectRatios = controlConfig.aspectRatios;
-  const imageSizes = controlConfig.imageSizes;
+  const imageSizes = props.outputFormat === "svg"
+    ? controlConfig.imageSizes?.filter((size) => size === "1K" || size === "2K")
+    : controlConfig.imageSizes;
   const thinkingLevels = controlConfig.thinkingLevels;
   const providerModels = getProviderModels(
     props.settings.defaultProvider,
     activePlatform,
   );
-  const maxReferenceImages = controlConfig.maxReferenceImages;
+  const maxReferenceImages = props.outputFormat === "layers" ? 1 : controlConfig.maxReferenceImages;
   const supportsUnlimited =
     activePlatform === "higgsfield" &&
     props.settings.defaultModel === "nano_banana_2" &&
@@ -186,7 +193,8 @@ export function GenerationPanel(props: {
             </select>
           </Field>
         ) : null}
-        {props.settings.defaultProvider === "nano-banana" && activePlatform !== "higgsfield" ? (
+        {props.settings.defaultProvider === "nano-banana" && activePlatform !== "higgsfield" &&
+          !props.layeredOutput ? (
           <>
             <Field label="Temperature">
               <input
@@ -221,14 +229,20 @@ export function GenerationPanel(props: {
             </select>
           </Field>
         ) : null}
-        {props.canGenerateGif ? (
+        {props.canGenerateGif || props.canGenerateLayers ? (
           <Field label="Output Format">
             <select
               value={props.outputFormat}
-              onChange={(event) => props.setOutputFormat(event.target.value === "gif" ? "gif" : "png")}
+              onChange={(event) => props.setOutputFormat(event.target.value as ImageOutputFormat)}
             >
               <option value="png">PNG</option>
-              <option value="gif">Animated GIF</option>
+              {props.canGenerateGif ? <option value="gif">Animated GIF</option> : null}
+              {props.canGenerateLayers ? (
+                <>
+                  <option value="layers">PNG Layers</option>
+                  <option value="svg">Layered SVG</option>
+                </>
+              ) : null}
             </select>
           </Field>
         ) : null}
@@ -246,7 +260,19 @@ export function GenerationPanel(props: {
             </select>
           </Field>
         ) : null}
-        <Field label="Batch">
+        {props.canSetBackground && !props.layeredOutput ? (
+          <Field label="Background">
+            <select
+              value={props.background}
+              onChange={(event) => props.setBackground(event.target.value as ImageBackground)}
+            >
+              <option value="auto">Auto</option>
+              <option value="transparent">Transparent</option>
+              <option value="opaque">Opaque</option>
+            </select>
+          </Field>
+        ) : null}
+        {!props.layeredOutput ? <Field label="Batch">
           <input
             max={8}
             min={1}
@@ -254,7 +280,7 @@ export function GenerationPanel(props: {
             value={props.batchCount}
             onChange={(event) => props.setBatchCount(Number(event.target.value))}
           />
-        </Field>
+        </Field> : null}
         {supportsUnlimited ? (
           <div className="generation-toggle-row">
             <ToggleSwitch
@@ -267,10 +293,11 @@ export function GenerationPanel(props: {
       </div>
       {maxReferenceImages > 0 ? (
         <ReferenceImagesField
+          acceptedMimeTypes={props.layeredOutput ? ["image/png", "image/jpeg"] : undefined}
           fileDropActive={props.fileDropActive}
           images={props.referenceImages}
           itemLabel="reference image"
-          label="Reference Images"
+          label={props.outputFormat === "layers" ? "Source Image" : "Reference Images"}
           maxImages={maxReferenceImages}
           onPreviewImages={props.onPreviewImages}
           setImages={props.setReferenceImages}

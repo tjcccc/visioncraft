@@ -40,6 +40,10 @@
   loading, and normalized polling between the desktop workflow and agent CLI.
 - `src-tauri/src/gemini_models.rs` contains Gemini image model capability constants.
 - `src-tauri/src/gemini.rs` builds Gemini requests, parses responses, and guards model-specific options.
+- `src-tauri/src/gemini_layered.rs` submits Nano Banana 3 layered exports
+  through the Gemini Interactions API and validates the returned PNG and SVG
+  payloads. `layered_output.rs` groups the files for both desktop and CLI.
+  The desktop renderer previews only PNG files from these groups.
 - `src-tauri/src/openai_image.rs` builds OpenAI Image API generation requests,
   routes OpenRouter model API page URLs through OpenRouter chat completions, and
   parses OpenAI Image API, OpenAI Responses API, and OpenRouter chat image

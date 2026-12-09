@@ -240,6 +240,7 @@ mod tests {
                 quality: Some("medium".to_string()),
                 unlimited: None,
                 output_format: None,
+                background: None,
             },
             base_url: None,
         }

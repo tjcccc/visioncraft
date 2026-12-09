@@ -709,6 +709,7 @@ fn normalize_nano_banana_model(platform: &str, model: String) -> String {
         (
             "gemini",
             "gemini-3-pro-image-preview"
+            | crate::gemini_models::NANO_BANANA_3
             | "gemini-nano-banana-2.1"
             | "gemini-3.1-flash-image-preview"
             | "gemini-2.5-flash-image",
